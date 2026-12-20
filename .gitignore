@@ -3,17 +3,17 @@
 # ============================================================================
 
 # --- Persoonlijke lijsten -----------------------------------------------------
-# drivers.txt en drivers-to-update.txt bevatten welke drivers jij hebt of wilt
-# installeren. Niet uploaden.
+# drivers_admin.txt, drivers_user.txt en drivers-to-update-admin.txt bevatten welke
+# drivers jij hebt of wilt installeren. Niet uploaden.
 # De *.TEMPLATE-bestanden (bijv. drivers.txt.TEMPLATE) worden WEL meegenomen.
 *.txt
 !*.TEMPLATE
 
-# CSV-exports, bijvoorbeeld van -ExportInstalled
+# CSV-exports van -ExportInstalled (geinstalleerd_admin.csv, geinstalleerd_user.csv)
 *.csv
 
 # --- Logbestanden -------------------------------------------------------------
-# Update-Drivers.log
+# Update-Drivers_admin.log en Update-Drivers_user.log
 *.log
 
 # --- Driver-back-ups ----------------------------------------------------------

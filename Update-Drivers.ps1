@@ -19,7 +19,9 @@
 .PARAMETER ExportList
     Schrijf de gevonden driver-UPDATES naar dit bestand (niet de geinstalleerde
     drivers; daarvoor is -ExportInstalled). Wordt genegeerd bij -ShowInstalled.
-    (een update per regel: UpdateID;Titel;Fabrikant;Klasse;Datum;MB).
+    Een update per regel: UpdateID;Titel;Fabrikant;Klasse;Datum;MB.
+    Aan de bestandsnaam wordt automatisch _admin (met beheerdersrechten) of _user
+    (zonder) toegevoegd: drivers.txt wordt drivers_admin.txt of drivers_user.txt.
 
 .PARAMETER ImportList
     Gebruik dit bestand als filter: alleen updates op de lijst worden getoond en
@@ -32,6 +34,8 @@
 
 .PARAMETER ExportInstalled
     Schrijf de geinstalleerde drivers naar dit CSV-bestand en stop daarna.
+    Ook hier wordt _admin of _user toegevoegd: geinstalleerd.csv wordt
+    geinstalleerd_admin.csv of geinstalleerd_user.csv.
 
 .PARAMETER IncludeMicrosoft
     Neem bij -ShowInstalled en -ExportInstalled ook drivers van Microsoft mee
@@ -46,6 +50,8 @@
 
 .PARAMETER LogPath
     Pad van het logbestand. Standaard: Update-Drivers.log naast het script.
+    Ook hier wordt _admin of _user toegevoegd: Update-Drivers_admin.log of
+    Update-Drivers_user.log.
 
 .EXAMPLE
     .\Update-Drivers.ps1
@@ -56,7 +62,7 @@
     (overzicht van geinstalleerde drivers)
 
 .EXAMPLE
-    .\Update-Drivers.ps1 -Update -ImportList .\drivers-to-update.txt
+    .\Update-Drivers.ps1 -Update -ImportList .\drivers-to-update-admin.txt
     (updatemodus als beheerder, alleen updates uit de lijst)
 #>
 param(
@@ -73,10 +79,35 @@ param(
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
+# --- Account: administrator of gewone gebruiker -----------------------------
+# Dit wordt als eerste bepaald, omdat de bestandsnamen van het logboek en van de
+# uitvoer (-ExportList en -ExportInstalled) er een achtervoegsel van krijgen:
+#   _admin = het script draait met beheerdersrechten
+#   _user  = het script draait zonder beheerdersrechten
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+           ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$AccountSuffix = if ($isAdmin) { "_admin" } else { "_user" }
+
+function Add-AccountSuffix {
+    # Zet het achtervoegsel voor de extensie: drivers.txt -> drivers_admin.txt
+    # Staat het achtervoegsel er al, dan blijft de naam ongewijzigd.
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $Path }
+    $naam = [System.IO.Path]::GetFileNameWithoutExtension($Path)
+    if ($naam.EndsWith($AccountSuffix, [System.StringComparison]::OrdinalIgnoreCase)) { return $Path }
+    $dir  = [System.IO.Path]::GetDirectoryName($Path)
+    $ext  = [System.IO.Path]::GetExtension($Path)
+    $nieuw = "$naam$AccountSuffix$ext"
+    if ([string]::IsNullOrEmpty($dir)) { return $nieuw }
+    return (Join-Path $dir $nieuw)
+}
+
 # --- Logboek ---------------------------------------------------------------
 $scriptMap = if ($PSScriptRoot) { $PSScriptRoot } else { $env:USERPROFILE }
 $logPathGegeven = -not [string]::IsNullOrWhiteSpace($LogPath)
 if (-not $logPathGegeven) { $LogPath = Join-Path $scriptMap "Update-Drivers.log" }
+$logPadOrigineel = $LogPath
+$LogPath = Add-AccountSuffix $LogPath
 
 function Write-Log {
     param(
@@ -98,14 +129,34 @@ $ScriptNaam = if ($PSCommandPath) { Split-Path $PSCommandPath -Leaf } else { "Up
 $exportGegeven          = -not [string]::IsNullOrWhiteSpace($ExportList)
 $importGegeven          = -not [string]::IsNullOrWhiteSpace($ImportList)
 $exportInstalledGegeven = -not [string]::IsNullOrWhiteSpace($ExportInstalled)
+$exportOrigineel          = $ExportList
+$exportInstalledOrigineel = $ExportInstalled
+if ($exportGegeven)          { $ExportList      = Add-AccountSuffix $ExportList }
+if ($exportInstalledGegeven) { $ExportInstalled = Add-AccountSuffix $ExportInstalled }
 $backupPadGegeven       = -not [string]::IsNullOrWhiteSpace($BackupPath)
 if (-not $backupPadGegeven) { $BackupPath = Join-Path $scriptMap "DriverBackups" }
 
 Write-Log "==================== Start Update-Drivers ====================" -NoConsole
-Write-Log "Gebruiker: $env:USERNAME | Computer: $env:COMPUTERNAME" -NoConsole
+Write-Log "Gebruiker: $env:USERNAME | Computer: $env:COMPUTERNAME | Beheerder: $isAdmin | Achtervoegsel bestanden: $AccountSuffix" -NoConsole
 Write-Log "Opties: Update=$($Update.IsPresent) ExportList=$ExportList ImportList=$ImportList ShowInstalled=$($ShowInstalled.IsPresent) ExportInstalled=$ExportInstalled IncludeMicrosoft=$($IncludeMicrosoft.IsPresent) SkipBackup=$($SkipBackup.IsPresent) BackupPath=$BackupPath LogPath=$LogPath" -NoConsole
 
 # --- Hulpfuncties ----------------------------------------------------------
+function Write-NaamMeldingen {
+    # Toont onder welk account het script draait en welke bestandsnamen het gebruikt.
+    param([switch]$Overzicht)
+    Write-Log "Draait als gebruiker: $env:USERDOMAIN\$env:USERNAME" -Color DarkGray
+    Write-Log "Bestandsnamen: logboek en uitvoer krijgen het achtervoegsel '$AccountSuffix' (_admin = met beheerdersrechten, _user = zonder)." -Color DarkGray
+    if (-not $Overzicht -and $exportGegeven -and ($ExportList -ne $exportOrigineel)) {
+        Write-Log "Let op: het achtervoegsel '$AccountSuffix' is aan de bestandsnaam van de lijst toegevoegd (opgegeven: '$exportOrigineel'), zodat de uitvoer van het administrator- en het gebruikersaccount niet door elkaar loopt." -Level WARN -Color Yellow
+    }
+    if ($exportInstalledGegeven -and ($ExportInstalled -ne $exportInstalledOrigineel)) {
+        Write-Log "Let op: het achtervoegsel '$AccountSuffix' is aan de bestandsnaam van het CSV-bestand toegevoegd (opgegeven: '$exportInstalledOrigineel')." -Level WARN -Color Yellow
+    }
+    if ($logPathGegeven -and ($LogPath -ne $logPadOrigineel)) {
+        Write-Log "Let op: het achtervoegsel '$AccountSuffix' is aan de naam van het logbestand toegevoegd (opgegeven: '$logPadOrigineel')." -Level WARN -Color Yellow
+    }
+}
+
 function Get-InstalledDrivers {
     $d = Get-CimInstance -ClassName Win32_PnPSignedDriver -ErrorAction Stop |
          Where-Object { $_.DeviceName }
@@ -160,6 +211,7 @@ function Invoke-DriverBackup {
 if ($ShowInstalled.IsPresent -or $exportInstalledGegeven) {
     Write-Host ""
     Write-Log "MODUS: OVERZICHT van geinstalleerde drivers (er wordt niet naar updates gezocht en niets aangepast)." -Color Cyan
+    Write-NaamMeldingen -Overzicht
     if (-not $IncludeMicrosoft) {
         Write-Log "Drivers van Microsoft worden weggelaten. Gebruik -IncludeMicrosoft om ze ook te zien." -Color DarkGray
     }
@@ -217,9 +269,6 @@ if ($importGegeven) {
     }
 }
 
-$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
-           ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-
 # Updaten mag alleen met -Update EN beheerdersrechten. Anders: kijkmodus.
 $updateMode = ($Update.IsPresent -and $isAdmin)
 
@@ -231,6 +280,7 @@ if ($isAdmin) {
 } else {
     Write-Log "Beheerdersrechten: NEE" -Level WARN -Color Yellow
 }
+Write-NaamMeldingen
 
 if ($updateMode) {
     Write-Log "MODUS: UPDATE" -Color Cyan
@@ -275,19 +325,19 @@ $opties = @(
     @{ Naam = "Update"; Gegeven = $Update.IsPresent
        Tekst = "Installeert driver-updates, met per update een vraag om bevestiging. Werkt alleen als beheerder. Zonder deze optie blijft het script in kijkmodus." },
     @{ Naam = "ExportList"; Gegeven = $exportGegeven
-       Tekst = "Slaat de gevonden driver-updates op in een tekstbestand, bijvoorbeeld -ExportList .\drivers.txt. Die lijst kun je aanpassen en gebruiken met -ImportList." },
+       Tekst = "Slaat de gevonden driver-updates op in een tekstbestand, bijvoorbeeld -ExportList .\drivers.txt (het bestand wordt dan drivers_admin.txt of drivers_user.txt). Die lijst kun je aanpassen en gebruiken met -ImportList." },
     @{ Naam = "ImportList"; Gegeven = $importGegeven
-       Tekst = "Gebruikt een lijst als filter, bijvoorbeeld -ImportList .\drivers-to-update.txt. Alleen updates op die lijst worden getoond en geinstalleerd." },
+       Tekst = "Gebruikt een lijst als filter, bijvoorbeeld -ImportList .\drivers-to-update-admin.txt. Alleen updates op die lijst worden getoond en geinstalleerd." },
     @{ Naam = "ShowInstalled"; Gegeven = $false
        Tekst = "Toont alle geinstalleerde drivers en stopt daarna (zoekt niet naar updates). Handig om te zien wat er draait en hoe oud het is." },
     @{ Naam = "ExportInstalled"; Gegeven = $false
-       Tekst = "Slaat de geinstalleerde drivers op in een CSV-bestand, bijvoorbeeld -ExportInstalled .\geinstalleerd.csv, en stopt daarna." },
+       Tekst = "Slaat de geinstalleerde drivers op in een CSV-bestand, bijvoorbeeld -ExportInstalled .\geinstalleerd.csv (het bestand wordt dan geinstalleerd_admin.csv of geinstalleerd_user.csv), en stopt daarna." },
     @{ Naam = "SkipBackup"; Gegeven = $SkipBackup.IsPresent
        Tekst = "Slaat de back-up en het herstelpunt over. Niet aangeraden. Zonder deze optie wordt er voor de eerste installatie een back-up gemaakt." },
     @{ Naam = "BackupPath"; Gegeven = $backupPadGegeven
        Tekst = "Kies zelf waar de back-ups komen. Nu: $BackupPath" },
     @{ Naam = "LogPath"; Gegeven = $logPathGegeven
-       Tekst = "Kies zelf waar het logbestand komt, bijvoorbeeld -LogPath D:\Logs\drivers.log. Nu: $LogPath" }
+       Tekst = "Kies zelf waar het logbestand komt, bijvoorbeeld -LogPath D:\Logs\drivers.log. Er wordt automatisch _admin of _user aan de naam toegevoegd. Nu: $LogPath" }
 )
 $nietGegeven = @($opties | Where-Object { -not $_.Gegeven })
 if ($nietGegeven.Count -gt 0) {
@@ -296,7 +346,7 @@ if ($nietGegeven.Count -gt 0) {
     foreach ($o in $nietGegeven) {
         Write-Log ("  -{0,-16} {1}" -f $o.Naam, $o.Tekst) -Color Gray
     }
-    Write-Log "Voorbeeld: .\$ScriptNaam -Update -ImportList .\drivers-to-update.txt" -Color DarkGray
+    Write-Log "Voorbeeld: .\$ScriptNaam -Update -ImportList .\drivers-to-update-admin.txt" -Color DarkGray
 }
 Write-Host ""
 Write-Host "Logbestand: $LogPath" -ForegroundColor DarkGray
@@ -367,6 +417,7 @@ if ($exportGegeven) {
     } else {
         $uitvoer = @(
             "# Update-Drivers lijst - gemaakt op $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')",
+            "# Gemaakt als: $env:USERDOMAIN\$env:USERNAME (type: $($AccountSuffix.TrimStart('_')))",
             "# Formaat per regel: UpdateID;Titel;Fabrikant;Klasse;Datum;Grootte in MB",
             "# Verwijder een regel, of zet er een # voor, om die update NIET te installeren.",
             "# Gebruik de lijst daarna met: .\$ScriptNaam -Update -ImportList `"$ExportList`""
@@ -406,7 +457,7 @@ if (-not $updateMode) {
         Write-Log "Wil je deze updates installeren? Start Windows PowerShell als beheerder en voer uit: .\$ScriptNaam -Update" -Color Gray
     }
     if (-not $exportGegeven -and -not $importGegeven) {
-        Write-Log "Alleen bepaalde updates installeren? Maak eerst een lijst met -ExportList .\drivers.txt, pas die aan en gebruik hem met -ImportList .\drivers-to-update.txt" -Color Gray
+        Write-Log "Alleen bepaalde updates installeren? Maak eerst een lijst met -ExportList .\drivers.txt (het bestand heet dan drivers${AccountSuffix}.txt), zet de gewenste updates in een eigen lijst en gebruik die met -ImportList .\drivers-to-update-admin.txt" -Color Gray
     }
     Write-Log "==================== Einde (kijkmodus) ====================" -NoConsole
     exit 0
