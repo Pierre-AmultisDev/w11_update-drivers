@@ -1,0 +1,30 @@
+# ============================================================================
+# .gitignore voor Update-Apps en Update-Drivers
+# ============================================================================
+
+# --- Persoonlijke lijsten -----------------------------------------------------
+# apps.txt, apps-to-update.txt, drivers.txt, drivers-to-update.txt bevatten welke
+# software en drivers jij hebt. Niet uploaden.
+# De *.TEMPLATE-bestanden (bijv. apps.txt.TEMPLATE) worden WEL meegenomen.
+*.txt
+!*.TEMPLATE
+
+# CSV-exports, bijvoorbeeld van -ExportInstalled
+*.csv
+
+# --- Logbestanden -------------------------------------------------------------
+# Update-Apps.log en Update-Drivers.log
+*.log
+
+# --- Driver-back-ups ----------------------------------------------------------
+# Groot (honderden MB tot meer dan 1 GB) en specifiek voor jouw computer
+DriverBackups/
+
+# --- Rommel van Windows en editors --------------------------------------------
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/
+*.bak
+*.tmp
+.vscode/
+.idea/
