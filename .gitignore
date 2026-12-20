@@ -1,11 +1,11 @@
 # ============================================================================
-# .gitignore voor Update-Apps en Update-Drivers
+# .gitignore voor Update-Drivers
 # ============================================================================
 
 # --- Persoonlijke lijsten -----------------------------------------------------
-# apps.txt, apps-to-update.txt, drivers.txt, drivers-to-update.txt bevatten welke
-# software en drivers jij hebt. Niet uploaden.
-# De *.TEMPLATE-bestanden (bijv. apps.txt.TEMPLATE) worden WEL meegenomen.
+# drivers.txt en drivers-to-update.txt bevatten welke drivers jij hebt of wilt
+# installeren. Niet uploaden.
+# De *.TEMPLATE-bestanden (bijv. drivers.txt.TEMPLATE) worden WEL meegenomen.
 *.txt
 !*.TEMPLATE
 
@@ -13,7 +13,7 @@
 *.csv
 
 # --- Logbestanden -------------------------------------------------------------
-# Update-Apps.log en Update-Drivers.log
+# Update-Drivers.log
 *.log
 
 # --- Driver-back-ups ----------------------------------------------------------
